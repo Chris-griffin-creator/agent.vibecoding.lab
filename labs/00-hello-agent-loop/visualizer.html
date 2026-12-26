@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lab 00 — Agent ReAct 循环单步可视化</title>
+  <style>
+    :root {
+      --bg: #0f172a; --card: #1e293b; --border: #334155;
+      --text: #e2e8f0; --muted: #94a3b8; --accent: #38bdf8;
+      --green: #4ade80; --amber: #fbbf24; --purple: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .wrap { max-width: 880px; margin: 0 auto; }
+    h1 { font-size: 20px; margin: 0 0 6px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+    .controls {
+      display: flex; gap: 10px; align-items: center; margin-bottom: 18px;
+      padding: 12px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    }
+    button {
+      background: var(--accent); color: #0f172a; border: none; padding: 8px 14px;
+      border-radius: 6px; font-weight: 600; cursor: pointer;
+    }
+    button.secondary { background: #334155; color: var(--text); }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px;
+    }
+    .panel h2 { font-size: 14px; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    .step-card {
+      border-left: 3px solid var(--accent); padding: 10px 12px; margin-bottom: 10px;
+      background: rgba(15, 23, 42, 0.55); border-radius: 0 8px 8px 0; transition: all .2s;
+    }
+    .step-card.final { border-left-color: var(--green); }
+    .tag { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; font-weight: 600; margin-right: 6px; }
+    .tag.thought { background: rgba(192,132,252,.2); color: var(--purple); }
+    .tag.action { background: rgba(56,189,248,.2); color: var(--accent); }
+    .tag.obs { background: rgba(251,191,36,.2); color: var(--amber); }
+    .tag.ans { background: rgba(74,222,128,.2); color: var(--green); }
+    pre {
+      margin: 0; font-size: 12px; line-height: 1.5; white-space: pre-wrap;
+      background: #0b1220; padding: 12px; border-radius: 8px; border: 1px solid var(--border);
+      max-height: 420px; overflow-y: auto;
+    }
+    @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>🤖 Lab 00：Agent ReAct 循环单步透视器</h1>
+    <div class="sub">观察每一轮循环中，Agent 如何“思考 → 调工具 → 把结果写回短期记忆（scratchpad）→ 下一轮继续决策”。</div>
+
+    <div class="controls">
+      <button id="prevBtn" class="secondary">← 上一步</button>
+      <button id="nextBtn">下一步 →</button>
+      <button id="resetBtn" class="secondary">重置</button>
+      <span id="status" style="margin-left:auto;font-size:13px;color:var(--muted);"></span>
+    </div>
+
+    <div class="grid">
+      <div class="panel">
+        <h2>执行时间线（Loop Steps）</h2>
+        <div id="timeline"></div>
+      </div>
+      <div class="panel">
+        <h2>当前短期记忆（scratchpad JSON）</h2>
+        <pre id="memory"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TRACE = [
+      { step: 1, thought: "用户问两杯咖啡加一个三明治多少钱，我先查咖啡单价。", action: "lookup_price", action_input: "咖啡", observation: "28" },
+      { step: 2, thought: "知道了咖啡是 28 元，接下来查三明治单价。", action: "lookup_price", action_input: "三明治", observation: "19" },
+      { step: 3, thought: "咖啡 28 元、三明治 19 元，交给计算器算总价避免心算出错。", action: "calc", action_input: "28 * 2 + 19", observation: "75" },
+      { step: 4, thought: "已经拿到精确计算结果，可以结束循环并回复用户了。", final_answer: "两杯咖啡加一个三明治一共 75 元。" }
+    ];
+
+    let cursor = 1;
+    const timeline = document.getElementById("timeline");
+    const memory = document.getElementById("memory");
+    const status = document.getElementById("status");
+    const prevBtn = document.getElementById("prevBtn");
+    const nextBtn = document.getElementById("nextBtn");
+
+    function render() {
+      const visible = TRACE.slice(0, cursor);
+      timeline.innerHTML = visible.map(item => `
+        <div class="step-card ${item.final_answer ? 'final' : ''}">
+          <div style="margin-bottom:6px;font-size:12px;color:var(--muted);">Step ${item.step}</div>
+          <div style="margin-bottom:4px;"><span class="tag thought">Thought</span>${item.thought}</div>
+          ${item.action ? `<div style="margin-bottom:4px;"><span class="tag action">Action</span><code>${item.action}("${item.action_input}")</code></div>` : ""}
+          ${item.observation ? `<div><span class="tag obs">Observation</span><strong>${item.observation}</strong></div>` : ""}
+          ${item.final_answer ? `<div><span class="tag ans">Final Answer</span><strong>${item.final_answer}</strong></div>` : ""}
+        </div>
+      `).join("");
+
+      memory.textContent = JSON.stringify(visible, null, 2);
+      status.textContent = `当前第 ${cursor} / ${TRACE.length} 步`;
+      prevBtn.disabled = cursor <= 1;
+      nextBtn.disabled = cursor >= TRACE.length;
+    }
+
+    prevBtn.onclick = () => { if (cursor > 1) { cursor--; render(); } };
+    nextBtn.onclick = () => { if (cursor < TRACE.length) { cursor++; render(); } };
+    document.getElementById("resetBtn").onclick = () => { cursor = 1; render(); };
+    render();
+  </script>
+</body>
+</html>

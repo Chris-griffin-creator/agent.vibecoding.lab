@@ -1,0 +1,35 @@
+[
+  {
+    "step": 1,
+    "thought": "用户问两杯咖啡加一个三明治多少钱，我先查咖啡单价。",
+    "action": "lookup_price",
+    "action_input": "咖啡",
+    "observation": "28"
+  },
+  {
+    "step": 2,
+    "thought": "知道了咖啡是 28 元，接下来查三明治单价。",
+    "action": "lookup_price",
+    "action_input": "三明治",
+    "observation": "19"
+  },
+  {
+    "step": 3,
+    "thought": "咖啡 28 元、三明治 19 元，交给计算器算总价避免心算出错。",
+    "action": "calc",
+    "action_input": "28 * 2 + 19",
+    "observation": "75"
+  },
+  {
+    "step": 4,
+    "thought": "原价 75 元，再调满 50 减 10 折扣工具算出实付金额。",
+    "action": "apply_discount",
+    "action_input": "75",
+    "observation": "65"
+  },
+  {
+    "step": 5,
+    "thought": "已经拿到折后实付金额，可以结束循环并回复用户了。",
+    "final_answer": "两杯咖啡加一个三明治原价 75 元，满 50 减 10 后实付 65 元。"
+  }
+]
